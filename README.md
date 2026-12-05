@@ -32,7 +32,9 @@
 
 ## 运行
 
-直接双击 `index.html`。
+在线版本：https://lemonkiller.github.io/color_game/
+
+本地直接双击 `index.html`。
 
 需要走本地服务器时，在项目目录执行 `py -m http.server 8000`，然后访问 `http://localhost:8000`。
 
