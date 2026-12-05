@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>色序 · 无限色彩规律辨识</title>
+  <style>
+    /* =========================================================================
+       极简画廊视觉规范与光学中性灰隔离
+       ========================================================================= */
+    :root {
+      --bg-gallery: oklch(0.95 0.002 90);
+      --bg-matrix: oklch(0.55 0 0);          /* 光学中性灰，抑制同时对比效应 */
+      --text-primary: oklch(0.22 0.005 90);
+      --text-secondary: oklch(0.50 0.005 90);
+      --hairline: oklch(0.85 0.003 90);
+      --accent-pos: oklch(0.48 0.12 150);
+      --accent-neg: oklch(0.52 0.14 25);
+      --matrix-size: 600px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      background-color: #efefe9; /* sRGB 回退 */
+      background-color: var(--bg-gallery);
+      color: #2c2c2a;
+      color: var(--text-primary);
+      font-family: "Inter", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 32px;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* 画廊主容器：严格与 600px 矩阵对齐 */
+    .gallery-shell {
+      width: var(--matrix-size);
+      max-width: calc(100vw - 48px);
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    /* =========================================================================
+       顶部极简单行状态栏
+       ========================================================================= */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 36px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .level-badge {
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .level-badge .dim {
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    .metrics-group {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      color: var(--text-secondary);
+    }
+
+    .metric-item {
+      position: relative;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .metric-val {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* 积分浮动飘字动画 */
+    .score-float {
+      position: absolute;
+      left: 50%;
+      top: -6px;
+      transform: translateX(-50%);
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+      white-space: nowrap;
+      animation: floatUpFade 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .score-float.is-pos {
+      color: #2f7d4b;
+      color: var(--accent-pos);
+    }
+
+    .score-float.is-neg {
+      color: #b53a32;
+      color: var(--accent-neg);
+    }
+
+    @keyframes floatUpFade {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, 4px);
+      }
+      18% {
+        opacity: 1;
+        transform: translate(-50%, -6px);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -24px);
+      }
+    }
+
+    .actions-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .text-btn {
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      padding: 4px 0;
+      transition: color 0.18s ease, opacity 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .text-btn:hover:not(:disabled) {
+      color: var(--text-primary);
+    }
+
+    .text-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    /* =========================================================================
+       单行游戏目标说明（矩阵正上方）
+       ========================================================================= */
+    .goal-line {
+      text-align: center;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      margin-bottom: 14px;
+      line-height: 1.4;
+    }
+
+    /* =========================================================================
+       600px × 600px 光学中性灰矩阵画布
+       ========================================================================= */
+    .matrix-frame {
+      width: var(--matrix-size);
+      height: var(--matrix-size);
+      max-width: calc(100vw - 48px);
+      max-height: calc(100vw - 48px);
+      background-color: rgb(113, 113, 113); /* sRGB 回退 */
+      background-color: var(--bg-matrix);
+      padding: 12px;
+      border-radius: 8px;
+      display: grid;
+      transition: opacity 0.26s ease, transform 0.26s ease;
+    }
+
+    .matrix-frame.transitioning {
+      opacity: 0;
+      transform: scale(0.992);
+    }
+
+    .tile {
+      width: 100%;
+      height: 100%;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      position: relative;
+      outline: none;
+      transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    }
+
+    .tile:hover:not(.locked) {
+      transform: scale(0.968);
+    }
+
+    .tile:active:not(.locked) {
+      transform: scale(0.945);
+    }
+
+    .tile.locked {
+      cursor: default;
+    }
+
+    /* 正确色块双层描边 + 脉冲确认 */
+    .tile.correct-highlight {
+      z-index: 3;
+      box-shadow:
+        0 0 0 2.5px oklch(0.98 0 0),
+        0 0 0 5px oklch(0.22 0 0);
+      animation: pulseConfirm 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes pulseConfirm {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.035); }
+      100% { transform: scale(1); }
+    }
+
+    /* 错误色块轻微横向抖动 */
+    .tile.shake-wrong {
+      animation: subtleShake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes subtleShake {
+      0%, 100% { transform: translateX(0); }
+      22% { transform: translateX(-4px); }
+      48% { transform: translateX(4px); }
+      74% { transform: translateX(-2px); }
+    }
+
+    /* =========================================================================
+       矩阵正下方极简单行交互区（隐藏暗示 + 反馈/下一关）
+       ========================================================================= */
+    .bottom-bar {
+      height: 44px;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 13px;
+    }
+
+    .hint-slot {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .hint-btn {
+      background: none;
+      border: 1px solid var(--hairline);
+      border-radius: 4px;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      padding: 5px 12px;
+      cursor: pointer;
+      transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+    }
+
+    .hint-btn:hover:not(:disabled) {
+      color: var(--text-primary);
+      border-color: var(--text-secondary);
+      background-color: oklch(0.92 0.002 90);
+    }
+
+    .hint-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    .hint-revealed {
+      color: var(--text-primary);
+      letter-spacing: 0.04em;
+      animation: fadeInText 0.25s ease forwards;
+    }
+
+    @keyframes fadeInText {
+      from { opacity: 0; transform: translateY(2px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .feedback-slot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      white-space: nowrap;
+    }
+
+    .feedback-text {
+      color: var(--text-secondary);
+      letter-spacing: 0.03em;
+      opacity: 0;
+      transform: translateY(2px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .feedback-text.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .feedback-text.is-success {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .next-btn {
+      background-color: var(--text-primary);
+      color: var(--bg-gallery);
+      border: none;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      padding: 6px 14px;
+      cursor: pointer;
+      transition: opacity 0.18s ease;
+    }
+
+    .next-btn:hover {
+      opacity: 0.84;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="gallery-shell">
+    <!-- 顶部极简单行状态栏 -->
+    <header class="top-bar">
+      <div class="level-badge">
+        <span id="elLevelText">第 1 关</span>
+        <span class="dim">·</span>
+        <span class="dim" id="elDimText">3×3</span>
+      </div>
+
+      <div class="metrics-group">
+        <div class="metric-item" id="scoreAnchor">
+          <span>积分</span>
+          <span class="metric-val" id="elScore">0</span>
+        </div>
+        <div class="metric-item">
+          <span>最高</span>
+          <span class="metric-val" id="elHighScore">0</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-val" id="elTimer">0.0s</span>
+        </div>
+      </div>
+
+      <div class="actions-group">
+        <button type="button" class="text-btn" id="btnMute">音效: 开</button>
+        <button type="button" class="text-btn" id="btnReveal">揭示答案</button>
+        <button type="button" class="text-btn" id="btnRestart">重新开始</button>
+      </div>
+    </header>
+
+    <!-- 矩阵正上方单行目标说明 -->
+    <p class="goal-line">目标：观察色块排列规律，找出并点击唯一不符合规律的色块</p>
+
+    <!-- 600px × 600px 光学中性灰矩阵画布 -->
+    <main class="matrix-frame" id="matrixFrame" aria-label="色彩规律矩阵"></main>
+
+    <!-- 矩阵正下方极简单行交互区 -->
+    <footer class="bottom-bar">
+      <div class="hint-slot">
+        <button type="button" class="hint-btn" id="btnHint">查看暗示（-30 分）</button>
+        <span class="hint-revealed hidden" id="elHintText"></span>
+      </div>
+
+      <div class="feedback-slot">
+        <span class="feedback-text" id="elFeedback"></span>
+        <button type="button" class="next-btn hidden" id="btnNext">进入下一关</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =========================================================================
+         1. 极简 Web Audio 合成器（零外部资源）
+         ========================================================================= */
+      const Sound = {
+        ctx: null,
+        muted: false,
+        ensureCtx() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume();
+          }
+        },
+        playCorrect() {
+          if (this.muted) return;
+          try {
+            this.ensureCtx();
+            if (!this.ctx) return;
+            const now = this.ctx.currentTime;
+            // 柔和两音和弦（C5 + E5）
+            [523.25, 659.25].forEach((freq, i) => {
+              const osc = this.ctx.createOscillator();
+              const gain = this.ctx.createGain();
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(freq, now + i * 0.045);
+              gain.gain.setValueAtTime(0.0001, now + i * 0.045);
+              gain.gain.linearRampToValueAtTime(0.045, now + i * 0.045 + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.045 + 0.30);
+              osc.connect(gain);
+              gain.connect(this.ctx.destination);
+              osc.start(now + i * 0.045);
+              osc.stop(now + i * 0.045 + 0.32);
+            });
+          } catch (_) {}
+        },
+        playWrong() {
+          if (this.muted) return;
+          try {
+            this.ensureCtx();
+            if (!this.ctx) return;
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(155, now + 0.13);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(0.04, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.19);
+          } catch (_) {}
+        }
+      };
+
+      /* =========================================================================
+         2. 严格色彩数学管线与 sRGB 内接圆柱锁定
+            L ∈ [0.45, 0.78], C ∈ [0.06, 0.14], H ∈ [0, 360)
+         ========================================================================= */
+      const GAMUT = {
+        L_MIN: 0.45,
+        L_MAX: 0.78,
+        C_MIN: 0.06,
+        C_MAX: 0.14
+      };
+
+      const LIMITS = {
+        ABS_MIN_OKLAB: 0.035,
+        MIN_SRGB_DIST: 6.0
+      };
+
+      function wrapHue(h) {
+        return ((h % 360) + 360) % 360;
+      }
+
+      function oklchToOklab(L, C, H) {
+        const rad = (wrapHue(H) * Math.PI) / 180;
+        return { L, a: C * Math.cos(rad), b: C * Math.sin(rad) };
+      }
+
+      function oklabToLinearSrgb(L, a, b) {
+        const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+        const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+        const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+        const l = l_ * l_ * l_;
+        const m = m_ * m_ * m_;
+        const s = s_ * s_ * s_;
+        return {
+          r: +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+          g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+          b: -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        };
+      }
+
+      function linearToSrgb8(c) {
+        if (c < -1e-6 || c > 1 + 1e-6) {
+          return { val: Math.max(0, Math.min(255, Math.round(c * 255))), clipped: true };
+        }
+        const clamped = Math.max(0, Math.min(1, c));
+        const encoded = clamped <= 0.0031308
+          ? 12.92 * clamped
+          : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+        return { val: Math.max(0, Math.min(255, Math.round(encoded * 255))), clipped: false };
+      }
+
+      function evaluateOklch(L, C, H) {
+        // 严格校验内接圆柱边界
+        const outOfCylinder =
+          L < GAMUT.L_MIN - 1e-6 || L > GAMUT.L_MAX + 1e-6 ||
+          C < GAMUT.C_MIN - 1e-6 || C > GAMUT.C_MAX + 1e-6;
+        const lab = oklchToOklab(L, C, H);
+        const lin = oklabToLinearSrgb(lab.L, lab.a, lab.b);
+        const r = linearToSrgb8(lin.r);
+        const g = linearToSrgb8(lin.g);
+        const b = linearToSrgb8(lin.b);
+        return {
+          oklch: { L, C, H: wrapHue(H) },
+          lab,
+          rgb: { r: r.val, g: g.val, b: b.val },
+          clipped: outOfCylinder || r.clipped || g.clipped || b.clipped
+        };
+      }
+
+      function oklabDist(a, b) {
+        return Math.hypot(a.L - b.L, a.a - b.a, a.b - b.b);
+      }
+
+      function srgbDist(a, b) {
+        return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+      }
+
+      function randRange(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function pick(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      /* =========================================================================
+         3. 程序化无限关卡难度曲线与 6 阶段规律模板引擎
+         ========================================================================= */
+      function getGridSize(level) {
+        // 1-4: 3, 5-8: 4, 9-12: 5, 13-16: 6, 17-20: 7, 21-24: 8, 25-28: 9, 29+: 10
+        return Math.min(10, 3 + Math.floor((level - 1) / 4));
+      }
+
+      function getStage(level) {
+        if (level <= 4) return 1;
+        if (level <= 8) return 2;
+        if (level <= 12) return 3;
+        if (level <= 16) return 4;
+        if (level <= 22) return 5;
+        return 6;
+      }
+
+      function getTargetDeltaRange(level) {
+        // 指数衰减曲线：首关约 0.14，随关数平滑收敛至 0.038–0.045
+        const base = 0.039 + 0.101 * Math.exp(-0.088 * (level - 1));
+        // 新阶段首关（5, 9, 13, 17, 23）给予 +0.02 教学缓冲
+        const isNewStageFirst = (level === 5 || level === 9 || level === 13 || level === 17 || level === 23);
+        const buffered = base + (isNewStageFirst ? 0.02 : 0);
+        const low = Math.max(LIMITS.ABS_MIN_OKLAB, buffered - 0.003);
+        const high = Math.max(low + 0.004, buffered + 0.004);
+        return [low, high];
+      }
+
+      // 将归一化坐标 t ∈ [0, 1] 映射到指定色彩通道
+      function applyChannel(base, ch, t, p) {
+        if (ch === "L") {
+          base.L = p.lStart + t * p.lSpan;
+        } else if (ch === "C") {
+          base.C = p.cStart + t * p.cSpan;
+        } else if (ch === "H") {
+          base.H = p.baseH + t * p.hSpan;
+        }
+      }
+
+      const CH_DESC = {
+        L: "明暗变化",
+        C: "浓淡变化",
+        H: "色彩偏移"
+      };
+
+      // 空间场生成器：返回 { fn(r, c, n), desc }
+      function createField(type) {
+        if (type === "row") {
+          const rev = Math.random() < 0.5;
+          return {
+            fn: (r, c, n) => (rev ? 1 - c / (n - 1) : c / (n - 1)),
+            desc: "沿横向推进"
+          };
+        }
+        if (type === "col") {
+          const rev = Math.random() < 0.5;
+          return {
+            fn: (r, c, n) => (rev ? 1 - r / (n - 1) : r / (n - 1)),
+            desc: "沿纵向推进"
+          };
+        }
+        if (type === "diagMain") {
+          const rev = Math.random() < 0.5;
+          return {
+            fn: (r, c, n) => {
+              const t = (r + c) / (2 * (n - 1));
+              return rev ? 1 - t : t;
+            },
+            desc: "沿主对角线推进"
+          };
+        }
+        if (type === "diagAnti") {
+          const rev = Math.random() < 0.5;
+          return {
+            fn: (r, c, n) => {
+              const t = (r + (n - 1 - c)) / (2 * (n - 1));
+              return rev ? 1 - t : t;
+            },
+            desc: "沿反对角线推进"
+          };
+        }
+        if (type === "radialCenter") {
+          return {
+            fn: (r, c, n) => {
+              const mid = (n - 1) / 2;
+              return Math.hypot(r - mid, c - mid) / Math.hypot(mid, mid);
+            },
+            desc: "以中心为原点向外扩散"
+          };
+        }
+        if (type === "radialCorner") {
+          const corners = [
+            { r: 0, c: 0, name: "左上角" },
+            { r: 0, c: 1, name: "右上角" },
+            { r: 1, c: 0, name: "左下角" },
+            { r: 1, c: 1, name: "右下角" }
+          ];
+          const co = pick(corners);
+          return {
+            fn: (r, c, n) => {
+              const or = co.r * (n - 1);
+              const oc = co.c * (n - 1);
+              return Math.hypot(r - or, c - oc) / Math.hypot(n - 1, n - 1);
+            },
+            desc: `以${co.name}为原点向外扩散`
+          };
+        }
+        if (type === "symAxis") {
+          const isHoriz = Math.random() < 0.5;
+          return {
+            fn: (r, c, n) => {
+              const mid = (n - 1) / 2;
+              return isHoriz ? Math.abs(c - mid) / mid : Math.abs(r - mid) / mid;
+            },
+            desc: isHoriz ? "左右对称，向两侧递变" : "上下对称，向两端递变"
+          };
+        }
+        if (type === "waveLinear") {
+          const axis = pick(["row", "col", "diag"]);
+          const phase = randRange(0, Math.PI * 2);
+          const freq = pick([1, 1.5]);
+          const axisDesc = axis === "row" ? "沿横向" : axis === "col" ? "沿纵向" : "沿斜向";
+          return {
+            fn: (r, c, n) => {
+              const u = axis === "row"
+                ? c / (n - 1)
+                : axis === "col"
+                  ? r / (n - 1)
+                  : (r + c) / (2 * (n - 1));
+              return 0.5 + 0.5 * Math.sin(u * Math.PI * 2 * freq + phase);
+            },
+            desc: `${axisDesc}周期起伏`
+          };
+        }
+        if (type === "checker") {
+          return {
+            fn: (r, c) => ((r + c) % 2 === 0 ? 0.15 : 0.85),
+            desc: "相邻格交替排布"
+          };
+        }
+        // 环向角度场（阶段六专属）
+        const phaseDeg = randRange(0, 360);
+        return {
+          fn: (r, c, n) => {
+            const mid = (n - 1) / 2;
+            const ang = (Math.atan2(r - mid, c - mid) * 180) / Math.PI;
+            return wrapHue(ang + phaseDeg) / 360;
+          },
+          desc: "围绕中心旋转环绕"
+        };
+      }
+
+      // 根据当前阶段程序化构建本关规则与动态暗示
+      function buildProceduralRule(level) {
+        const stage = getStage(level);
+
+        if (stage === 1) {
+          // 阶段一（1-4）：单通道线性渐变（沿行或沿列改变明度或色相）
+          const field = createField(pick(["row", "col"]));
+          const ch = pick(["L", "H"]);
+          return {
+            channels: [ch],
+            hint: `${field.desc}，呈${CH_DESC[ch]}`,
+            evalTile: (r, c, n, p) => {
+              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
+              applyChannel(base, ch, field.fn(r, c, n), p);
+              return base;
+            }
+          };
+        }
+
+        if (stage === 2) {
+          // 阶段二（5-8）：单通道线性与对角线渐变（覆盖明度、色度、色相）
+          const field = createField(pick(["row", "col", "diagMain", "diagAnti"]));
+          const ch = pick(["L", "C", "H"]);
+          return {
+            channels: [ch],
+            hint: `${field.desc}，呈${CH_DESC[ch]}`,
+            evalTile: (r, c, n, p) => {
+              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
+              applyChannel(base, ch, field.fn(r, c, n), p);
+              return base;
+            }
+          };
+        }
+
+        if (stage === 3) {
+          // 阶段三（9-12）：单通道径向渐变（中心/边角）与轴对称
+          const field = createField(pick(["radialCenter", "radialCorner", "symAxis"]));
+          const ch = pick(["L", "C", "H"]);
+          return {
+            channels: [ch],
+            hint: `${field.desc}，呈${CH_DESC[ch]}`,
+            evalTile: (r, c, n, p) => {
+              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
+              applyChannel(base, ch, field.fn(r, c, n), p);
+              return base;
+            }
+          };
+        }
+
+        if (stage === 4) {
+          // 阶段四（13-16）：单通道周期波纹与奇偶交错
+          const fType = pick(["waveLinear", "waveLinear", "checker"]);
+          const field = createField(fType);
+          const ch = fType === "checker" ? pick(["L", "H"]) : pick(["L", "H", "C"]);
+          return {
+            channels: [ch],
+            hint: `${field.desc}，呈${CH_DESC[ch]}`,
+            evalTile: (r, c, n, p) => {
+              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
+              applyChannel(base, ch, field.fn(r, c, n), p);
+              return base;
+            }
+          };
+        }
+
+        if (stage === 5) {
+          // 阶段五（17-22）：双通道正交组合
+          const pairMode = pick(["rowCol", "diagPair"]);
+          const f1 = createField(pairMode === "rowCol" ? "row" : "diagMain");
+          const f2 = createField(pairMode === "rowCol" ? "col" : "diagAnti");
+          const chPairs = [["H", "L"], ["L", "H"], ["L", "C"], ["H", "C"]];
+          const [ch1, ch2] = pick(chPairs);
+          return {
+            channels: [ch1, ch2],
+            hint: `${f1.desc}${CH_DESC[ch1]}，同时${f2.desc}${CH_DESC[ch2]}`,
+            evalTile: (r, c, n, p) => {
+              const base = { L: p.baseL, C: p.highC, H: p.baseH };
+              applyChannel(base, ch1, f1.fn(r, c, n), p);
+              applyChannel(base, ch2, f2.fn(r, c, n), p);
+              return base;
+            }
+          };
+        }
+
+        // 阶段六（23 关及无限后续）：空间变换叠加双通道
+        const complexTemplates = [
+          () => ({ f1: createField("radialCenter"), f2: createField(pick(["row", "col"])), ch1: "H", ch2: "L" }),
+          () => ({ f1: createField("waveLinear"), f2: createField(pick(["row", "col"])), ch1: "L", ch2: "H" }),
+          () => ({ f1: createField("symAxis"), f2: createField(pick(["diagMain", "diagAnti"])), ch1: "C", ch2: "H" }),
+          () => ({ f1: createField("angle"), f2: createField("radialCenter"), ch1: "H", ch2: "L" }),
+          () => ({ f1: createField("radialCorner"), f2: createField(pick(["diagMain", "diagAnti"])), ch1: "L", ch2: "H" }),
+          () => ({ f1: createField("angle"), f2: createField("waveLinear"), ch1: "H", ch2: "L" })
+        ];
+        const tpl = pick(complexTemplates)();
+        return {
+          channels: [tpl.ch1, tpl.ch2],
+          hint: `${tpl.f1.desc}${CH_DESC[tpl.ch1]}，同时${tpl.f2.desc}${CH_DESC[tpl.ch2]}`,
+          evalTile: (r, c, n, p) => {
+            const base = { L: p.baseL, C: p.highC, H: p.baseH };
+            applyChannel(base, tpl.ch1, tpl.f1.fn(r, c, n), p);
+            applyChannel(base, tpl.ch2, tpl.f2.fn(r, c, n), p);
+            return base;
+          }
+        };
+      }
+
+      function sampleParams() {
+        const dirL = Math.random() < 0.5 ? 1 : -1;
+        const lSpanMag = randRange(0.18, 0.27);
+        const lStart = dirL === 1
+          ? randRange(GAMUT.L_MIN, GAMUT.L_MAX - lSpanMag)
+          : randRange(GAMUT.L_MIN + lSpanMag, GAMUT.L_MAX);
+
+        const dirC = Math.random() < 0.5 ? 1 : -1;
+        const cSpanMag = randRange(0.055, 0.075);
+        const cStart = dirC === 1
+          ? randRange(GAMUT.C_MIN, GAMUT.C_MAX - cSpanMag)
+          : randRange(GAMUT.C_MIN + cSpanMag, GAMUT.C_MAX);
+
+        const dirH = Math.random() < 0.5 ? 1 : -1;
+        const hSpan = dirH * randRange(70, 125);
+
+        return {
+          baseL: randRange(0.54, 0.69),
+          baseC: randRange(0.088, 0.122),
+          highC: randRange(0.105, 0.132),
+          baseH: randRange(0, 360),
+          lStart,
+          lSpan: dirL * lSpanMag,
+          cStart,
+          cSpan: dirC * cSpanMag,
+          hSpan
+        };
+      }
+
+      function perturbSingleChannel(theo, channel, targetDelta) {
+        const sign = Math.random() < 0.5 ? 1 : -1;
+        if (channel === "L") {
+          let v = theo.L + sign * targetDelta;
+          if (v < GAMUT.L_MIN || v > GAMUT.L_MAX) v = theo.L - sign * targetDelta;
+          if (v < GAMUT.L_MIN || v > GAMUT.L_MAX) return null;
+          return { L: v, C: theo.C, H: theo.H };
+        }
+        if (channel === "C") {
+          // 色度圆柱宽度为 0.08，必要时将目标偏移收敛至可容纳区间且不低于 0.035
+          const effDelta = Math.min(targetDelta, 0.072);
+          let v = theo.C + sign * effDelta;
+          if (v < GAMUT.C_MIN || v > GAMUT.C_MAX) v = theo.C - sign * effDelta;
+          if (v < GAMUT.C_MIN || v > GAMUT.C_MAX) return null;
+          return { L: theo.L, C: v, H: theo.H };
+        }
+        if (channel === "H") {
+          const ratio = targetDelta / (2 * theo.C);
+          if (ratio >= 0.98) return null;
+          const deg = (2 * Math.asin(ratio) * 180) / Math.PI;
+          return { L: theo.L, C: theo.C, H: wrapHue(theo.H + sign * deg) };
+        }
+        return null;
+      }
+
+      function generateInfinitePuzzle(level) {
+        const n = getGridSize(level);
+        const [deltaLow, deltaHigh] = getTargetDeltaRange(level);
+
+        for (let attempt = 0; attempt < 280; attempt++) {
+          const spec = buildProceduralRule(level);
+          const p = sampleParams();
+          const tiles = [];
+          let clipped = false;
+
+          for (let r = 0; r < n; r++) {
+            const row = [];
+            for (let c = 0; c < n; c++) {
+              const o = spec.evalTile(r, c, n, p);
+              const ev = evaluateOklch(o.L, o.C, o.H);
+              if (ev.clipped) { clipped = true; break; }
+              row.push(ev);
+            }
+            if (clipped) break;
+            tiles.push(row);
+          }
+          if (clipped) continue;
+
+          const ar = randInt(0, n - 1);
+          const ac = randInt(0, n - 1);
+          const theo = tiles[ar][ac];
+          const ch = pick(spec.channels);
+          const targetDelta = randRange(deltaLow, deltaHigh);
+
+          const pert = perturbSingleChannel(theo.oklch, ch, targetDelta);
+          if (!pert) continue;
+
+          const anom = evaluateOklch(pert.L, pert.C, pert.H);
+          if (anom.clipped) continue;
+
+          // 量化校验 1：OKLab 感知色差 >= 0.035
+          if (oklabDist(anom.lab, theo.lab) < LIMITS.ABS_MIN_OKLAB) continue;
+          // 量化校验 2：理论值 8 位 sRGB 距离 >= 6
+          if (srgbDist(anom.rgb, theo.rgb) < LIMITS.MIN_SRGB_DIST) continue;
+
+          // 量化校验 3：上下左右邻域 8 位 sRGB 距离均 >= 6
+          let neighborOk = true;
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nr = ar + dr, nc = ac + dc;
+            if (nr >= 0 && nr < n && nc >= 0 && nc < n) {
+              if (srgbDist(anom.rgb, tiles[nr][nc].rgb) < LIMITS.MIN_SRGB_DIST) {
+                neighborOk = false;
+                break;
+              }
+            }
+          }
+          if (!neighborOk) continue;
+
+          tiles[ar][ac] = anom;
+          return { n, tiles, anomaly: { r: ar, c: ac }, hint: spec.hint };
+        }
+
+        // 确定性安全兜底（保障永不死循环）
+        const tiles = [];
+        const baseH = randRange(0, 360);
+        for (let r = 0; r < n; r++) {
+          const row = [];
+          for (let c = 0; c < n; c++) {
+            const L = 0.48 + (c / (n - 1)) * 0.24;
+            row.push(evaluateOklch(L, 0.11, baseH));
+          }
+          tiles.push(row);
+        }
+        const ar = Math.floor(n / 2), ac = Math.floor(n / 2);
+        const theo = tiles[ar][ac];
+        const d = Math.max(LIMITS.ABS_MIN_OKLAB, deltaLow);
+        const newL = theo.oklch.L + d <= GAMUT.L_MAX ? theo.oklch.L + d : theo.oklch.L - d;
+        tiles[ar][ac] = evaluateOklch(newL, 0.11, baseH);
+        return { n, tiles, anomaly: { r: ar, c: ac }, hint: "沿横向推进，呈明暗变化" };
+      }
+
+      /* =========================================================================
+         4. 游戏状态、积分飘字、计时器与交互控制
+         ========================================================================= */
+      const HIGH_SCORE_KEY = "oklch_infinite_high_score_v1";
+
+      function loadHighScore() {
+        try {
+          return Math.max(0, parseInt(localStorage.getItem(HIGH_SCORE_KEY) || "0", 10) || 0);
+        } catch (_) {
+          return 0;
+        }
+      }
+
+      function saveHighScore(val) {
+        try {
+          localStorage.setItem(HIGH_SCORE_KEY, String(val));
+        } catch (_) {}
+      }
+
+      const state = {
+        level: 1,
+        score: 0,
+        highScore: loadHighScore(),
+        puzzle: null,
+        locked: false,
+        hintUsed: false,
+        levelStartTime: 0,
+        timerRaf: null,
+        autoNextTimer: null
+      };
+
+      const elLevelText = document.getElementById("elLevelText");
+      const elDimText = document.getElementById("elDimText");
+      const elScore = document.getElementById("elScore");
+      const elHighScore = document.getElementById("elHighScore");
+      const elTimer = document.getElementById("elTimer");
+      const scoreAnchor = document.getElementById("scoreAnchor");
+      const elMatrix = document.getElementById("matrixFrame");
+      const btnMute = document.getElementById("btnMute");
+      const btnReveal = document.getElementById("btnReveal");
+      const btnRestart = document.getElementById("btnRestart");
+      const btnHint = document.getElementById("btnHint");
+      const elHintText = document.getElementById("elHintText");
+      const elFeedback = document.getElementById("elFeedback");
+      const btnNext = document.getElementById("btnNext");
+
+      function updateScoreUI(delta) {
+        if (delta !== 0) {
+          state.score = Math.max(0, state.score + delta);
+          if (state.score > state.highScore) {
+            state.highScore = state.score;
+            saveHighScore(state.highScore);
+          }
+          const floater = document.createElement("span");
+          floater.className = `score-float ${delta > 0 ? "is-pos" : "is-neg"}`;
+          floater.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+          scoreAnchor.appendChild(floater);
+          setTimeout(() => floater.remove(), 860);
+        }
+        elScore.textContent = String(state.score);
+        elHighScore.textContent = String(state.highScore);
+      }
+
+      function stopTimer() {
+        if (state.timerRaf) {
+          cancelAnimationFrame(state.timerRaf);
+          state.timerRaf = null;
+        }
+      }
+
+      function startTimer() {
+        stopTimer();
+        state.levelStartTime = performance.now();
+        const tick = () => {
+          if (state.locked) return;
+          const elapsed = (performance.now() - state.levelStartTime) / 1000;
+          elTimer.textContent = `${elapsed.toFixed(1)}s`;
+          state.timerRaf = requestAnimationFrame(tick);
+        };
+        state.timerRaf = requestAnimationFrame(tick);
+      }
+
+      function getElapsedSec() {
+        return Math.max(0, (performance.now() - state.levelStartTime) / 1000);
+      }
+
+      function showFeedback(text, isSuccess = false) {
+        elFeedback.textContent = text;
+        elFeedback.classList.toggle("is-success", isSuccess);
+        elFeedback.classList.add("visible");
+      }
+
+      function clearFeedback() {
+        elFeedback.classList.remove("visible", "is-success");
+        btnNext.classList.add("hidden");
+      }
+
+      function getDirectionHint(r, c, tr, tc) {
+        const dr = tr - r;
+        const dc = tc - c;
+        const h = dc < 0 ? "左" : dc > 0 ? "右" : "";
+        const v = dr < 0 ? "上" : dr > 0 ? "下" : "";
+        return `偏差块在${h}${v}方`;
+      }
+
+      function highlightAnomaly() {
+        const { r, c } = state.puzzle.anomaly;
+        elMatrix.querySelectorAll(".tile").forEach((el) => {
+          el.classList.add("locked");
+          if (Number(el.dataset.r) === r && Number(el.dataset.c) === c) {
+            el.classList.add("correct-highlight");
+          }
+        });
+      }
+
+      function renderLevel(level, withTransition = false) {
+        if (state.autoNextTimer) {
+          clearTimeout(state.autoNextTimer);
+          state.autoNextTimer = null;
+        }
+        stopTimer();
+
+        const apply = () => {
+          state.level = level;
+          state.locked = false;
+          state.hintUsed = false;
+          state.puzzle = generateInfinitePuzzle(level);
+          const n = state.puzzle.n;
+
+          elLevelText.textContent = `第 ${level} 关`;
+          elDimText.textContent = `${n}×${n}`;
+          elTimer.textContent = "0.0s";
+
+          // 重置隐藏暗示与按钮状态
+          btnHint.classList.remove("hidden");
+          btnHint.disabled = false;
+          elHintText.classList.add("hidden");
+          elHintText.textContent = "";
+          btnReveal.disabled = false;
+          clearFeedback();
+
+          // 动态调整间隙以保证 3×3 到 10×10 视觉均衡
+          const gap = n <= 4 ? 10 : n <= 7 ? 8 : 6;
+          elMatrix.style.gap = `${gap}px`;
+          elMatrix.style.gridTemplateColumns = `repeat(${n}, 1fr)`;
+          elMatrix.style.gridTemplateRows = `repeat(${n}, 1fr)`;
+          elMatrix.innerHTML = "";
+
+          for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+              const t = state.puzzle.tiles[r][c];
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "tile";
+              btn.dataset.r = String(r);
+              btn.dataset.c = String(c);
+              btn.style.backgroundColor = `rgb(${t.rgb.r}, ${t.rgb.g}, ${t.rgb.b})`;
+              btn.setAttribute("aria-label", `第 ${r + 1} 行第 ${c + 1} 列`);
+              btn.addEventListener("click", () => handleTileClick(r, c, btn));
+              elMatrix.appendChild(btn);
+            }
+          }
+
+          if (withTransition) {
+            requestAnimationFrame(() => {
+              elMatrix.classList.remove("transitioning");
+            });
+          }
+          startTimer();
+        };
+
+        if (withTransition) {
+          elMatrix.classList.add("transitioning");
+          setTimeout(apply, 220);
+        } else {
+          apply();
+        }
+      }
+
+      function handleTileClick(r, c, btn) {
+        if (state.locked) return;
+        const { r: ar, c: ac } = state.puzzle.anomaly;
+
+        if (r === ar && c === ac) {
+          state.locked = true;
+          stopTimer();
+          btnReveal.disabled = true;
+          btnHint.disabled = true;
+
+          const elapsed = getElapsedSec();
+          elTimer.textContent = `${elapsed.toFixed(1)}s`;
+          const n = state.puzzle.n;
+          const basePts = 100 + n * 20;
+          const timeBonus = Math.max(0, Math.round((n * 4 - elapsed) * 5));
+          const gained = basePts + timeBonus;
+
+          Sound.playCorrect();
+          highlightAnomaly();
+          updateScoreUI(gained);
+          showFeedback(`+${gained} 分（用时 ${elapsed.toFixed(1)}s）`, true);
+
+          state.autoNextTimer = setTimeout(() => {
+            renderLevel(state.level + 1, true);
+          }, 700);
+          return;
+        }
+
+        // 错误点击：抖动、扣 15 分、前 8 关方向引导
+        Sound.playWrong();
+        btn.classList.remove("shake-wrong");
+        void btn.offsetWidth;
+        btn.classList.add("shake-wrong");
+        updateScoreUI(-15);
+
+        if (state.level <= 8) {
+          showFeedback(getDirectionHint(r, c, ar, ac));
+        } else {
+          showFeedback("符合规律，请继续观察");
+        }
+      }
+
+      // 查看暗示（-30 分，每关限用一次）
+      btnHint.addEventListener("click", () => {
+        if (state.locked || state.hintUsed) return;
+        state.hintUsed = true;
+        updateScoreUI(-30);
+        btnHint.classList.add("hidden");
+        elHintText.textContent = `暗示：${state.puzzle.hint}`;
+        elHintText.classList.remove("hidden");
+      });
+
+      // 音效开关
+      btnMute.addEventListener("click", () => {
+        Sound.muted = !Sound.muted;
+        btnMute.textContent = Sound.muted ? "音效: 关" : "音效: 开";
+      });
+
+      // 揭示答案（本关 0 分，暂停计时，显示进入下一关按钮）
+      btnReveal.addEventListener("click", () => {
+        if (state.locked) return;
+        state.locked = true;
+        stopTimer();
+        btnReveal.disabled = true;
+        btnHint.disabled = true;
+        highlightAnomaly();
+        showFeedback("已揭示答案（本关 0 分）");
+        btnNext.classList.remove("hidden");
+      });
+
+      // 进入下一关
+      btnNext.addEventListener("click", () => {
+        renderLevel(state.level + 1, true);
+      });
+
+      // 重新开始（重置第 1 关、积分归零、计时归零，保留历史最高分）
+      btnRestart.addEventListener("click", () => {
+        state.score = 0;
+        updateScoreUI(0);
+        renderLevel(1, true);
+      });
+
+      // 启动游戏
+      window.onload = function () {
+        updateScoreUI(0);
+        renderLevel(1, false);
+      };
+    })();
+  </script>
+</body>
+</html>
