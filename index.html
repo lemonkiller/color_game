@@ -283,6 +283,11 @@
       gap: 8px;
     }
 
+    .action-row.is-next .action-btn {
+      flex: 0 0 auto;
+      padding: 0 16px;
+    }
+
     .action-btn {
       flex: 1 1 0;
       min-width: 0;
@@ -458,8 +463,8 @@
     <div class="action-row">
       <button type="button" class="action-btn" id="btnHint">查看暗示 -30</button>
       <button type="button" class="action-btn" id="btnReveal">揭示答案</button>
-      <button type="button" class="action-btn" id="btnRestart">重新开始</button>
       <button type="button" class="next-btn hidden" id="btnNext">进入下一关</button>
+      <button type="button" class="action-btn" id="btnRestart">重新开始</button>
     </div>
   </div>
 
@@ -1050,12 +1055,14 @@
 
       const elGoalText = document.getElementById("elGoalText");
 
-      // 底行按钮联动：default = 三个操作按钮，next = 通栏「进入下一关」
+      const elActionRow = document.querySelector(".action-row");
+
+      // 底行按钮联动：default = 三个操作按钮，next = 「进入下一关」+「重新开始」同排
       function setActionRow(mode) {
         const showNext = mode === "next";
+        elActionRow.classList.toggle("is-next", showNext);
         btnHint.classList.toggle("hidden", showNext);
         btnReveal.classList.toggle("hidden", showNext);
-        btnRestart.classList.toggle("hidden", showNext);
         btnNext.classList.toggle("hidden", !showNext);
       }
 
