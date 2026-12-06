@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>色序 · 无限色彩规律辨识</title>
   <style>
     /* =========================================================================
@@ -16,7 +16,19 @@
       --hairline: oklch(0.85 0.003 90);
       --accent-pos: oklch(0.48 0.12 150);
       --accent-neg: oklch(0.52 0.14 25);
-      --matrix-size: 600px;
+      /* 界面纵向固定开销：顶栏 36 + 间距 12 + 两行文字槽 39 + 间距 12 + 矩阵下间距 8
+         + 反馈行 20 + 间距 8 + 按钮行 44 = 179px，取 184px 留余量 */
+      --chrome: 184px;
+      /* 矩阵尺寸：上限 600px、下限 160px，随视口宽高自适应；默认使用 100vh，支持 100dvh 时下方覆盖 */
+      --matrix-size: max(160px, min(600px, calc(100vw - 32px), calc(100vh - 32px - env(safe-area-inset-bottom, 0px) - var(--chrome))));
+      /* 界面壳宽：默认与矩阵严格同宽；横屏矮视口下保底 340px，顶栏、文字槽与按钮行保持可用 */
+      --shell-size: min(calc(100vw - 32px), max(340px, var(--matrix-size)));
+    }
+
+    @supports (height: 100dvh) {
+      :root {
+        --matrix-size: max(160px, min(600px, calc(100vw - 32px), calc(100dvh - 32px - env(safe-area-inset-bottom, 0px) - var(--chrome))));
+      }
     }
 
     * {
@@ -25,7 +37,7 @@
       padding: 0;
     }
 
-    html, body {
+    html {
       height: 100%;
     }
 
@@ -38,16 +50,19 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      padding: 20px 32px;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 16px;
+      padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
       -webkit-font-smoothing: antialiased;
       user-select: none;
     }
 
-    /* 画廊主容器：严格与 600px 矩阵对齐 */
+    /* 画廊主容器：与矩阵同宽，空间充裕时居中，溢出时从顶部起排并可滚动 */
     .gallery-shell {
-      width: var(--matrix-size);
-      max-width: calc(100vw - 48px);
+      width: var(--shell-size);
+      max-width: 100%;
+      margin: auto;
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -156,11 +171,10 @@
       padding: 4px 0;
       transition: color 0.18s ease, opacity 0.18s ease;
       white-space: nowrap;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    .text-btn:hover:not(:disabled) {
-      color: var(--text-primary);
-    }
 
     .text-btn:disabled {
       opacity: 0.35;
@@ -168,28 +182,28 @@
     }
 
     /* =========================================================================
-       单行游戏目标说明（矩阵正上方）
+       矩阵正上方固定两行高文字槽（目标说明与暗示规律互斥显示，切换不跳版）
        ========================================================================= */
     .goal-line {
       text-align: center;
       font-size: 13px;
       letter-spacing: 0.04em;
       color: var(--text-secondary);
-      margin-bottom: 14px;
-      line-height: 1.4;
+      min-height: 39px;
+      margin-bottom: 12px;
+      line-height: 1.45;
     }
 
     /* =========================================================================
-       600px × 600px 光学中性灰矩阵画布
+       自适应尺寸光学中性灰矩阵画布
        ========================================================================= */
     .matrix-frame {
       width: var(--matrix-size);
       height: var(--matrix-size);
-      max-width: calc(100vw - 48px);
-      max-height: calc(100vw - 48px);
+      margin: 0 auto;
       background-color: rgb(113, 113, 113); /* sRGB 回退 */
       background-color: var(--bg-matrix);
-      padding: 12px;
+      padding: 8px;
       border-radius: 8px;
       display: grid;
       transition: opacity 0.26s ease, transform 0.26s ease;
@@ -208,12 +222,11 @@
       cursor: pointer;
       position: relative;
       outline: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
     }
 
-    .tile:hover:not(.locked) {
-      transform: scale(0.968);
-    }
 
     .tile:active:not(.locked) {
       transform: scale(0.945);
@@ -251,44 +264,46 @@
     }
 
     /* =========================================================================
-       矩阵正下方极简单行交互区（隐藏暗示 + 反馈/下一关）
+       矩阵正下方：反馈行 + 底部操作按钮行（触控目标高度 44px）
        ========================================================================= */
-    .bottom-bar {
-      height: 44px;
-      margin-top: 14px;
+    .feedback-line {
+      height: 20px;
+      margin-top: 8px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      justify-content: center;
       font-size: 13px;
     }
 
-    .hint-slot {
+    .action-row {
+      height: 44px;
+      margin-top: 8px;
       display: flex;
-      align-items: center;
-      min-width: 0;
+      align-items: stretch;
+      gap: 8px;
     }
 
-    .hint-btn {
+    .action-btn {
+      flex: 1 1 0;
+      min-width: 0;
       background: none;
       border: 1px solid var(--hairline);
-      border-radius: 4px;
+      border-radius: 8px;
       color: var(--text-secondary);
       font-family: inherit;
       font-size: 12px;
       letter-spacing: 0.03em;
-      padding: 5px 12px;
+      padding: 0 8px;
       cursor: pointer;
-      transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
     }
 
-    .hint-btn:hover:not(:disabled) {
-      color: var(--text-primary);
-      border-color: var(--text-secondary);
-      background-color: oklch(0.92 0.002 90);
-    }
-
-    .hint-btn:disabled {
+    .action-btn:disabled {
       opacity: 0.4;
       cursor: default;
     }
@@ -304,13 +319,6 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    .feedback-slot {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 12px;
-      white-space: nowrap;
-    }
 
     .feedback-text {
       color: var(--text-secondary);
@@ -331,24 +339,76 @@
     }
 
     .next-btn {
+      flex: 1 1 0;
+      min-width: 0;
       background-color: var(--text-primary);
       color: var(--bg-gallery);
       border: none;
-      border-radius: 4px;
+      border-radius: 8px;
       font-family: inherit;
-      font-size: 12px;
+      font-size: 13px;
       letter-spacing: 0.05em;
-      padding: 6px 14px;
+      padding: 0 14px;
       cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       transition: opacity 0.18s ease;
-    }
-
-    .next-btn:hover {
-      opacity: 0.84;
     }
 
     .hidden {
       display: none !important;
+    }
+
+    /* 悬停态仅在带指针设备启用，避免触屏点按后残留悬停样式 */
+    @media (hover: hover) {
+      .tile:hover:not(.locked) {
+        transform: scale(0.968);
+      }
+
+      .text-btn:hover:not(:disabled) {
+        color: var(--text-primary);
+      }
+
+      .action-btn:hover:not(:disabled) {
+        color: var(--text-primary);
+        border-color: var(--text-secondary);
+        background-color: oklch(0.92 0.002 90);
+      }
+
+      .next-btn:hover {
+        opacity: 0.84;
+      }
+    }
+
+    /* 键盘可见焦点环 */
+    .tile:focus-visible,
+    .action-row button:focus-visible,
+    .text-btn:focus-visible {
+      outline: 2px solid var(--text-primary);
+      outline-offset: 2px;
+    }
+
+    /* 小屏收缩：320px 视口宽不横向溢出 */
+    @media (max-width: 360px) {
+      .top-bar {
+        font-size: 12px;
+      }
+
+      .metrics-group {
+        gap: 10px;
+      }
+
+      .goal-line {
+        font-size: 12px;
+      }
+
+      .action-btn {
+        font-size: 11px;
+        padding: 0 4px;
+      }
     }
   </style>
 </head>
@@ -378,29 +438,29 @@
 
       <div class="actions-group">
         <button type="button" class="text-btn" id="btnMute">音效: 开</button>
-        <button type="button" class="text-btn" id="btnReveal">揭示答案</button>
-        <button type="button" class="text-btn" id="btnRestart">重新开始</button>
       </div>
     </header>
 
-    <!-- 矩阵正上方单行目标说明 -->
-    <p class="goal-line">目标：观察色块排列规律，找出并点击唯一不符合规律的色块</p>
+    <!-- 矩阵正上方固定两行高文字槽：目标说明与暗示规律互斥显示 -->
+    <div class="goal-line">
+      <p id="elGoalText">目标：观察色块排列规律，找出并点击唯一不符合规律的色块</p>
+      <p class="hint-revealed hidden" id="elHintText"></p>
+    </div>
 
-    <!-- 600px × 600px 光学中性灰矩阵画布 -->
+    <!-- 自适应尺寸光学中性灰矩阵画布 -->
     <main class="matrix-frame" id="matrixFrame" aria-label="色彩规律矩阵"></main>
 
-    <!-- 矩阵正下方极简单行交互区 -->
-    <footer class="bottom-bar">
-      <div class="hint-slot">
-        <button type="button" class="hint-btn" id="btnHint">查看暗示（-30 分）</button>
-        <span class="hint-revealed hidden" id="elHintText"></span>
-      </div>
+    <!-- 矩阵正下方：反馈行 + 操作按钮行 -->
+    <div class="feedback-line">
+      <span class="feedback-text" id="elFeedback"></span>
+    </div>
 
-      <div class="feedback-slot">
-        <span class="feedback-text" id="elFeedback"></span>
-        <button type="button" class="next-btn hidden" id="btnNext">进入下一关</button>
-      </div>
-    </footer>
+    <div class="action-row">
+      <button type="button" class="action-btn" id="btnHint">查看暗示 -30</button>
+      <button type="button" class="action-btn" id="btnReveal">揭示答案</button>
+      <button type="button" class="action-btn" id="btnRestart">重新开始</button>
+      <button type="button" class="next-btn hidden" id="btnNext">进入下一关</button>
+    </div>
   </div>
 
   <script>
@@ -988,6 +1048,17 @@
       const elFeedback = document.getElementById("elFeedback");
       const btnNext = document.getElementById("btnNext");
 
+      const elGoalText = document.getElementById("elGoalText");
+
+      // 底行按钮联动：default = 三个操作按钮，next = 通栏「进入下一关」
+      function setActionRow(mode) {
+        const showNext = mode === "next";
+        btnHint.classList.toggle("hidden", showNext);
+        btnReveal.classList.toggle("hidden", showNext);
+        btnRestart.classList.toggle("hidden", showNext);
+        btnNext.classList.toggle("hidden", !showNext);
+      }
+
       function updateScoreUI(delta) {
         if (delta !== 0) {
           state.score = Math.max(0, state.score + delta);
@@ -1036,7 +1107,7 @@
 
       function clearFeedback() {
         elFeedback.classList.remove("visible", "is-success");
-        btnNext.classList.add("hidden");
+        setActionRow("default");
       }
 
       function getDirectionHint(r, c, tr, tc) {
@@ -1075,11 +1146,11 @@
           elDimText.textContent = `${n}×${n}`;
           elTimer.textContent = "0.0s";
 
-          // 重置隐藏暗示与按钮状态
-          btnHint.classList.remove("hidden");
-          btnHint.disabled = false;
+          // 重置文字槽与底行按钮状态
+          elGoalText.classList.remove("hidden");
           elHintText.classList.add("hidden");
           elHintText.textContent = "";
+          btnHint.disabled = false;
           btnReveal.disabled = false;
           clearFeedback();
 
@@ -1168,7 +1239,8 @@
         if (state.locked || state.hintUsed) return;
         state.hintUsed = true;
         updateScoreUI(-30);
-        btnHint.classList.add("hidden");
+        btnHint.disabled = true;
+        elGoalText.classList.add("hidden");
         elHintText.textContent = `暗示：${state.puzzle.hint}`;
         elHintText.classList.remove("hidden");
       });
@@ -1188,7 +1260,7 @@
         btnHint.disabled = true;
         highlightAnomaly();
         showFeedback("已揭示答案（本关 0 分）");
-        btnNext.classList.remove("hidden");
+        setActionRow("next");
       });
 
       // 进入下一关
