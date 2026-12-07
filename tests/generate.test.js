@@ -12,7 +12,7 @@ const assert = require("assert");
 const vm = require("vm");
 
 const HTML_PATH = path.join(__dirname, "..", "index.html");
-const SECTION4 = "4. 游戏状态、积分飘字、计时器与交互控制";
+const SECTION4 = "4. 游戏状态、积分飘字与交互控制";
 const FALLBACK_MARK =
   `return { n, tiles, anomaly: { r: ar, c: ac }, hint: "沿横向推进，呈明暗变化" };`;
 

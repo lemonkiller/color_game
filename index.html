@@ -436,9 +436,6 @@
           <span>最高</span>
           <span class="metric-val" id="elHighScore">0</span>
         </div>
-        <div class="metric-item">
-          <span class="metric-val" id="elTimer">0.0s</span>
-        </div>
       </div>
 
       <div class="actions-group">
@@ -461,7 +458,7 @@
     </div>
 
     <div class="action-row">
-      <button type="button" class="action-btn" id="btnHint">查看暗示 -30</button>
+      <button type="button" class="action-btn" id="btnHint">查看暗示 -1</button>
       <button type="button" class="action-btn" id="btnReveal">揭示答案</button>
       <button type="button" class="next-btn hidden" id="btnNext">进入下一关</button>
       <button type="button" class="action-btn" id="btnRestart">重新开始</button>
@@ -1123,9 +1120,9 @@
       }
 
       /* =========================================================================
-         4. 游戏状态、积分飘字、计时器与交互控制
+         4. 游戏状态、积分飘字与交互控制
          ========================================================================= */
-      const HIGH_SCORE_KEY = "oklch_infinite_high_score_v1";
+      const HIGH_SCORE_KEY = "oklch_infinite_high_score_v2";
 
       function loadHighScore() {
         try {
@@ -1148,8 +1145,6 @@
         puzzle: null,
         locked: false,
         hintUsed: false,
-        levelStartTime: 0,
-        timerRaf: null,
         autoNextTimer: null
       };
 
@@ -1157,7 +1152,6 @@
       const elDimText = document.getElementById("elDimText");
       const elScore = document.getElementById("elScore");
       const elHighScore = document.getElementById("elHighScore");
-      const elTimer = document.getElementById("elTimer");
       const scoreAnchor = document.getElementById("scoreAnchor");
       const elMatrix = document.getElementById("matrixFrame");
       const btnMute = document.getElementById("btnMute");
@@ -1182,43 +1176,23 @@
       }
 
       function updateScoreUI(delta) {
-        if (delta !== 0) {
-          state.score = Math.max(0, state.score + delta);
+        const before = state.score;
+        state.score = Math.max(0, state.score + delta);
+        // 浮动数字用实际生效的差值，0 分时扣分不再显示未生效的数额
+        const applied = state.score - before;
+        if (applied !== 0) {
           if (state.score > state.highScore) {
             state.highScore = state.score;
             saveHighScore(state.highScore);
           }
           const floater = document.createElement("span");
-          floater.className = `score-float ${delta > 0 ? "is-pos" : "is-neg"}`;
-          floater.textContent = delta > 0 ? `+${delta}` : `${delta}`;
+          floater.className = `score-float ${applied > 0 ? "is-pos" : "is-neg"}`;
+          floater.textContent = applied > 0 ? `+${applied}` : `${applied}`;
           scoreAnchor.appendChild(floater);
           setTimeout(() => floater.remove(), 860);
         }
         elScore.textContent = String(state.score);
         elHighScore.textContent = String(state.highScore);
-      }
-
-      function stopTimer() {
-        if (state.timerRaf) {
-          cancelAnimationFrame(state.timerRaf);
-          state.timerRaf = null;
-        }
-      }
-
-      function startTimer() {
-        stopTimer();
-        state.levelStartTime = performance.now();
-        const tick = () => {
-          if (state.locked) return;
-          const elapsed = (performance.now() - state.levelStartTime) / 1000;
-          elTimer.textContent = `${elapsed.toFixed(1)}s`;
-          state.timerRaf = requestAnimationFrame(tick);
-        };
-        state.timerRaf = requestAnimationFrame(tick);
-      }
-
-      function getElapsedSec() {
-        return Math.max(0, (performance.now() - state.levelStartTime) / 1000);
       }
 
       function showFeedback(text, isSuccess = false) {
@@ -1255,7 +1229,6 @@
           clearTimeout(state.autoNextTimer);
           state.autoNextTimer = null;
         }
-        stopTimer();
 
         const apply = () => {
           state.level = level;
@@ -1266,7 +1239,6 @@
 
           elLevelText.textContent = `第 ${level} 关`;
           elDimText.textContent = `${n}×${n}`;
-          elTimer.textContent = "0.0s";
 
           // 重置文字槽与底行按钮状态
           elGoalText.classList.remove("hidden");
@@ -1303,7 +1275,6 @@
               elMatrix.classList.remove("transitioning");
             });
           }
-          startTimer();
         };
 
         if (withTransition) {
@@ -1320,21 +1291,15 @@
 
         if (r === ar && c === ac) {
           state.locked = true;
-          stopTimer();
           btnReveal.disabled = true;
           btnHint.disabled = true;
 
-          const elapsed = getElapsedSec();
-          elTimer.textContent = `${elapsed.toFixed(1)}s`;
-          const n = state.puzzle.n;
-          const basePts = 100 + n * 20;
-          const timeBonus = Math.max(0, Math.round((n * 4 - elapsed) * 5));
-          const gained = basePts + timeBonus;
+          const gained = 2; // 过关固定 2 分，与网格规模、用时无关
 
           Sound.playCorrect();
           highlightAnomaly();
           updateScoreUI(gained);
-          showFeedback(`+${gained} 分（用时 ${elapsed.toFixed(1)}s）`, true);
+          showFeedback(`+${gained} 分`, true);
 
           state.autoNextTimer = setTimeout(() => {
             renderLevel(state.level + 1, true);
@@ -1342,12 +1307,12 @@
           return;
         }
 
-        // 错误点击：抖动、扣 15 分、前 8 关方向引导
+        // 错误点击：抖动、扣 1 分、前 8 关方向引导
         Sound.playWrong();
         btn.classList.remove("shake-wrong");
         void btn.offsetWidth;
         btn.classList.add("shake-wrong");
-        updateScoreUI(-15);
+        updateScoreUI(-1);
 
         if (state.level <= 8) {
           showFeedback(getDirectionHint(r, c, ar, ac));
@@ -1356,11 +1321,11 @@
         }
       }
 
-      // 查看暗示（-30 分，每关限用一次）
+      // 查看暗示（-1 分，每关限用一次）
       btnHint.addEventListener("click", () => {
         if (state.locked || state.hintUsed) return;
         state.hintUsed = true;
-        updateScoreUI(-30);
+        updateScoreUI(-1);
         btnHint.disabled = true;
         elGoalText.classList.add("hidden");
         elHintText.textContent = `暗示：${state.puzzle.hint}`;
@@ -1373,15 +1338,15 @@
         btnMute.textContent = Sound.muted ? "音效: 关" : "音效: 开";
       });
 
-      // 揭示答案（本关 0 分，暂停计时，显示进入下一关按钮）
+      // 揭示答案（扣 2 分，显示进入下一关按钮）
       btnReveal.addEventListener("click", () => {
         if (state.locked) return;
         state.locked = true;
-        stopTimer();
         btnReveal.disabled = true;
         btnHint.disabled = true;
         highlightAnomaly();
-        showFeedback("已揭示答案（本关 0 分）");
+        updateScoreUI(-2);
+        showFeedback("已揭示答案（-2 分）");
         setActionRow("next");
       });
 
@@ -1390,7 +1355,7 @@
         renderLevel(state.level + 1, true);
       });
 
-      // 重新开始（重置第 1 关、积分归零、计时归零，保留历史最高分）
+      // 重新开始（重置第 1 关、积分归零，保留历史最高分）
       btnRestart.addEventListener("click", () => {
         state.score = 0;
         updateScoreUI(0);
