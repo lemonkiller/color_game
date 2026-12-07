@@ -81,9 +81,9 @@ check("网格尺寸 3 起、上限 10、随关卡不减", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 不变量二：解锁条数按每 3 关一条推进，103 关封顶
+// 不变量二：解锁条数按每 2 关一条推进，69 关封顶
 // ---------------------------------------------------------------------------
-check("解锁条数单调不减、按每 3 关一条推进、103 关全开", () => {
+check("解锁条数单调不减、按每 2 关一条推进、69 关全开", () => {
   let prev = 0;
   for (let level = 1; level <= 400; level++) {
     const k = T.getUnlockedCount(level);
@@ -92,10 +92,10 @@ check("解锁条数单调不减、按每 3 关一条推进、103 关全开", () 
     prev = k;
   }
   assert.strictEqual(T.getUnlockedCount(1), 1);
-  assert.strictEqual(T.getUnlockedCount(3), 1);
-  assert.strictEqual(T.getUnlockedCount(4), 2);
-  assert.strictEqual(T.getUnlockedCount(100), 34);
-  assert.strictEqual(T.getUnlockedCount(103), 35);
+  assert.strictEqual(T.getUnlockedCount(2), 1);
+  assert.strictEqual(T.getUnlockedCount(3), 2);
+  assert.strictEqual(T.getUnlockedCount(68), 34);
+  assert.strictEqual(T.getUnlockedCount(69), 35);
   assert.strictEqual(T.getUnlockedCount(1000), 35);
   assert.strictEqual(T.UNLOCK_ORDER.length, 35);
 });
@@ -214,7 +214,7 @@ check("OKLCH 转换命中已知参考值", () => {
 // 不变量七：抽取的规律始终落在已解锁前缀内，且不触发兜底
 // ---------------------------------------------------------------------------
 check("抽取范围限于已解锁前缀且不触发兜底", () => {
-  for (const level of [1, 4, 12, 13, 24, 25, 30, 64, 103, 200]) {
+  for (const level of [1, 4, 12, 13, 24, 25, 30, 64, 69, 200]) {
     sandbox.__FALLBACK = 0;
     const unlocked = new Set(T.UNLOCK_ORDER.slice(0, T.getUnlockedCount(level)));
     for (let run = 0; run < 200; run++) {
@@ -238,12 +238,12 @@ check("前 12 关构建的规律仅含明度通道", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 不变量九：第 103 关全池等概率，35 条全部出现且次数达标
+// 不变量九：第 69 关起全池等概率，35 条全部出现且次数达标
 // ---------------------------------------------------------------------------
-check("第 103 关 3500 次抽取覆盖全部 35 条规律", () => {
+check("第 69 关 3500 次抽取覆盖全部 35 条规律", () => {
   const counts = new Map();
   for (let run = 0; run < 3500; run++) {
-    const spec = T.buildProceduralRule(103);
+    const spec = T.buildProceduralRule(69);
     counts.set(spec.key, (counts.get(spec.key) || 0) + 1);
   }
   assert.strictEqual(counts.size, 35, `仅出现 ${counts.size} 条规律`);
