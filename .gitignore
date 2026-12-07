@@ -11,3 +11,7 @@ desktop.ini
 # 日志与临时文件
 *.log
 *.tmp
+
+# 任务书与协调产物
+temp/
+.pi/

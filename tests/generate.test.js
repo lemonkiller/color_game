@@ -39,7 +39,8 @@ function loadPureModule() {
   );
 
   const tail =
-    "\nglobalThis.T = { generateInfinitePuzzle, getGridSize, getStage, " +
+    "\nglobalThis.T = { generateInfinitePuzzle, getGridSize, getUnlockedCount, " +
+    "getAllowedChannels, buildProceduralRule, createField, UNLOCK_ORDER, " +
     "getTargetDeltaRange, evaluateOklch, oklabDist, srgbDist, wrapHue, GAMUT, LIMITS };\n})();\n";
 
   const sandbox = { Math, console, globalThis: null };
@@ -80,40 +81,38 @@ check("网格尺寸 3 起、上限 10、随关卡不减", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 不变量二：阶段编号随关卡不减，覆盖 1 到 6
+// 不变量二：解锁条数按每 3 关一条推进，103 关封顶
 // ---------------------------------------------------------------------------
-check("阶段编号随关卡不减且覆盖 1 至 6", () => {
+check("解锁条数单调不减、按每 3 关一条推进、103 关全开", () => {
   let prev = 0;
-  const seen = new Set();
   for (let level = 1; level <= 400; level++) {
-    const s = T.getStage(level);
-    assert.ok(s >= prev, `第 ${level} 关阶段回退`);
-    assert.ok(s >= 1 && s <= 6, `第 ${level} 关阶段 ${s} 越界`);
-    prev = s;
-    seen.add(s);
+    const k = T.getUnlockedCount(level);
+    assert.ok(k >= prev, `第 ${level} 关解锁条数回退`);
+    assert.ok(k >= 1 && k <= 35, `第 ${level} 关解锁条数 ${k} 越界`);
+    prev = k;
   }
-  for (let s = 1; s <= 6; s++) assert.ok(seen.has(s), `阶段 ${s} 未出现`);
+  assert.strictEqual(T.getUnlockedCount(1), 1);
+  assert.strictEqual(T.getUnlockedCount(3), 1);
+  assert.strictEqual(T.getUnlockedCount(4), 2);
+  assert.strictEqual(T.getUnlockedCount(100), 34);
+  assert.strictEqual(T.getUnlockedCount(103), 35);
+  assert.strictEqual(T.getUnlockedCount(1000), 35);
+  assert.strictEqual(T.UNLOCK_ORDER.length, 35);
 });
 
 // ---------------------------------------------------------------------------
 // 不变量三：目标色差随关卡递减，收敛后保持正数且不低于下限
 // ---------------------------------------------------------------------------
-check("目标色差整体递减，阶段首关容许教学缓冲", () => {
+check("目标色差逐关严格递减并收敛", () => {
   for (let level = 1; level <= 40; level++) {
     const [low, high] = T.getTargetDeltaRange(level);
     assert.ok(low > 0 && high > low, `第 ${level} 关色差区间非法`);
     assert.ok(low >= T.LIMITS.ABS_MIN_OKLAB, `第 ${level} 关色差低于绝对下限`);
   }
-  // 新阶段首关设计上给 +0.02 教学缓冲，故该处允许回升
-  const isStageFirst = (l) => l === 5 || l === 9 || l === 13 || l === 17 || l === 23;
   let prevHigh = Infinity;
-  for (let level = 1; level <= 24; level++) {
+  for (let level = 1; level <= 300; level++) {
     const high = T.getTargetDeltaRange(level)[1];
-    if (isStageFirst(level)) {
-      assert.ok(high - prevHigh <= 0.03, `第 ${level} 关缓冲回升 ${(high - prevHigh).toFixed(4)} 过大`);
-    } else {
-      assert.ok(high <= prevHigh + 1e-9, `第 ${level} 关色差未递减`);
-    }
+    assert.ok(high <= prevHigh + 1e-9, `第 ${level} 关色差未递减`);
     prevHigh = high;
   }
   const lateHigh = T.getTargetDeltaRange(300)[1];
@@ -211,4 +210,77 @@ check("OKLCH 转换命中已知参考值", () => {
   assert.strictEqual(T.wrapHue(390), 30);
 });
 
+// ---------------------------------------------------------------------------
+// 不变量七：抽取的规律始终落在已解锁前缀内，且不触发兜底
+// ---------------------------------------------------------------------------
+check("抽取范围限于已解锁前缀且不触发兜底", () => {
+  for (const level of [1, 4, 12, 13, 24, 25, 30, 64, 103, 200]) {
+    sandbox.__FALLBACK = 0;
+    const unlocked = new Set(T.UNLOCK_ORDER.slice(0, T.getUnlockedCount(level)));
+    for (let run = 0; run < 200; run++) {
+      const p = T.generateInfinitePuzzle(level);
+      assert.ok(unlocked.has(p.key), `第 ${level} 关抽到未解锁规律 ${p.key}`);
+    }
+    assert.strictEqual(sandbox.__FALLBACK, 0, `第 ${level} 关触发兜底`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 不变量八：前 12 关构建的规律仅含明度通道
+// ---------------------------------------------------------------------------
+check("前 12 关构建的规律仅含明度通道", () => {
+  for (let level = 1; level <= 12; level++) {
+    for (let run = 0; run < 100; run++) {
+      const spec = T.buildProceduralRule(level);
+      assert.ok(spec.channels.length === 1 && spec.channels[0] === "L", `第 ${level} 关通道 ${spec.channels} 越界`);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 不变量九：第 103 关全池等概率，35 条全部出现且次数达标
+// ---------------------------------------------------------------------------
+check("第 103 关 3500 次抽取覆盖全部 35 条规律", () => {
+  const counts = new Map();
+  for (let run = 0; run < 3500; run++) {
+    const spec = T.buildProceduralRule(103);
+    counts.set(spec.key, (counts.get(spec.key) || 0) + 1);
+  }
+  assert.strictEqual(counts.size, 35, `仅出现 ${counts.size} 条规律`);
+  for (const key of T.UNLOCK_ORDER) {
+    const seen = counts.get(key) || 0;
+    assert.ok(seen >= 40, `规律 ${key} 仅出现 ${seen} 次`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 不变量十：离散场每个取值至少占两格，孤格仅允许出现在网格中心
+// ---------------------------------------------------------------------------
+check("离散场取值格数下限达标", () => {
+  const types = ["xorQuad", "fan4", "ringCheb", "ringManh", "block2", "stripeH", "stripeV", "stripeDiag", "stripeAntiDiag"];
+  for (const n of [4, 7, 10]) {
+    for (const type of types) {
+      const f = T.createField(type);
+      const counts = new Map();
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const t = f.fn(r, c, n).toFixed(6);
+          counts.set(t, (counts.get(t) || 0) + 1);
+        }
+      }
+      const mid = (n - 1) / 2;
+      for (const [t, seen] of counts) {
+        if (seen >= 2) continue;
+        const hits = [];
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c < n; c++) {
+            if (f.fn(r, c, n).toFixed(6) === t) hits.push([r, c]);
+          }
+        }
+        const atCenter = hits.length === 1 && hits[0][0] === mid && hits[0][1] === mid;
+        assert.ok(atCenter, `${type} 在 n=${n} 下取值 ${t} 仅占 ${seen} 格且不在中心`);
+      }
+    }
+  }
+});
 console.log("\n全部 " + checks + " 组不变量通过");

@@ -620,30 +620,30 @@
       }
 
       /* =========================================================================
-         3. 程序化无限关卡难度曲线与 6 阶段规律模板引擎
+         3. 程序化无限关卡难度曲线与 35 条规律池引擎
          ========================================================================= */
       function getGridSize(level) {
         // 1-4: 3, 5-8: 4, 9-12: 5, 13-16: 6, 17-20: 7, 21-24: 8, 25-28: 9, 29+: 10
         return Math.min(10, 3 + Math.floor((level - 1) / 4));
       }
 
-      function getStage(level) {
-        if (level <= 4) return 1;
-        if (level <= 8) return 2;
-        if (level <= 12) return 3;
-        if (level <= 16) return 4;
-        if (level <= 22) return 5;
-        return 6;
+      function getUnlockedCount(level) {
+        // 每 3 关解锁 1 条规律，第 103 关起 35 条全开
+        return Math.min(35, Math.floor((level - 1) / 3) + 1);
+      }
+
+      function getAllowedChannels(level) {
+        // 前 12 关仅明度通道，13 至 24 关开放色相，25 关起三通道全开
+        if (level <= 12) return ["L"];
+        if (level <= 24) return ["L", "H"];
+        return ["L", "C", "H"];
       }
 
       function getTargetDeltaRange(level) {
         // 指数衰减曲线：首关约 0.14，随关数平滑收敛至 0.038–0.045
         const base = 0.039 + 0.101 * Math.exp(-0.088 * (level - 1));
-        // 新阶段首关（5, 9, 13, 17, 23）给予 +0.02 教学缓冲
-        const isNewStageFirst = (level === 5 || level === 9 || level === 13 || level === 17 || level === 23);
-        const buffered = base + (isNewStageFirst ? 0.02 : 0);
-        const low = Math.max(LIMITS.ABS_MIN_OKLAB, buffered - 0.003);
-        const high = Math.max(low + 0.004, buffered + 0.004);
+        const low = Math.max(LIMITS.ABS_MIN_OKLAB, base - 0.003);
+        const high = Math.max(low + 0.004, base + 0.004);
         return [low, high];
       }
 
@@ -759,7 +759,116 @@
             desc: "相邻格交替排布"
           };
         }
-        // 环向角度场（阶段六专属）
+        if (type === "stripeH") {
+          const k = pick([2, 3]);
+          return {
+            fn: (r, c, n) => {
+              const i = Math.min(k - 1, Math.floor((c * k) / n));
+              return 0.15 + (0.7 * i) / (k - 1);
+            },
+            desc: "横向条纹，逐条递变"
+          };
+        }
+        if (type === "stripeV") {
+          const k = pick([2, 3]);
+          return {
+            fn: (r, c, n) => {
+              const i = Math.min(k - 1, Math.floor((r * k) / n));
+              return 0.15 + (0.7 * i) / (k - 1);
+            },
+            desc: "纵向条纹，逐条递变"
+          };
+        }
+        if (type === "stripeDiag") {
+          return {
+            fn: (r, c) => {
+              const i = (r + c) % 3;
+              return 0.15 + (0.7 * i) / 2;
+            },
+            desc: "斜向条纹，逐条递变"
+          };
+        }
+        if (type === "stripeAntiDiag") {
+          return {
+            fn: (r, c) => {
+              const i = ((r - c) % 3 + 3) % 3;
+              return 0.15 + (0.7 * i) / 2;
+            },
+            desc: "反对角条纹，逐条递变"
+          };
+        }
+        if (type === "block2") {
+          return {
+            fn: (r, c) => ((Math.floor(r / 2) + Math.floor(c / 2)) % 2 === 0 ? 0.15 : 0.85),
+            desc: "二阶方块交替排布"
+          };
+        }
+        if (type === "xorQuad") {
+          return {
+            fn: (r, c, n) => ((r < n / 2) !== (c < n / 2) ? 0.85 : 0.15),
+            desc: "对角的两个象限同色"
+          };
+        }
+        if (type === "fan4") {
+          return {
+            fn: (r, c, n) => {
+              const mid = (n - 1) / 2;
+              let a = Math.atan2(r - mid, c - mid);
+              if (a < 0) a += Math.PI * 2;
+              const i = Math.min(3, Math.floor((a / (Math.PI * 2)) * 4));
+              return 0.15 + (0.7 * i) / 3;
+            },
+            desc: "四个扇形分区递变"
+          };
+        }
+        if (type === "ringCheb") {
+          return {
+            fn: (r, c, n) => {
+              const mid = (n - 1) / 2;
+              if (mid === 0) return 0.15;
+              const dist = Math.max(Math.abs(r - mid), Math.abs(c - mid));
+              const i = Math.min(2, Math.floor((dist / mid) * 3));
+              return 0.15 + 0.35 * i;
+            },
+            desc: "方环向外递变"
+          };
+        }
+        if (type === "ringManh") {
+          return {
+            fn: (r, c, n) => {
+              const mid = (n - 1) / 2;
+              if (mid === 0) return 0.15;
+              const dist = Math.abs(r - mid) + Math.abs(c - mid);
+              const i = Math.min(2, Math.floor((dist / (2 * mid)) * 3));
+              return 0.15 + 0.35 * i;
+            },
+            desc: "菱环向外递变"
+          };
+        }
+        if (type === "waveRadial") {
+          const freq = pick([1, 1.5]);
+          const phase = randRange(0, Math.PI * 2);
+          return {
+            fn: (r, c, n) => {
+              const mid = (n - 1) / 2;
+              const d = Math.hypot(r - mid, c - mid) / Math.hypot(mid, mid);
+              return 0.5 + 0.5 * Math.sin(d * Math.PI * 2 * freq + phase);
+            },
+            desc: "同心环状起伏"
+          };
+        }
+        if (type === "mirrorDiag") {
+          const isAnti = Math.random() < 0.5;
+          const rev = Math.random() < 0.5;
+          return {
+            fn: (r, c, n) => {
+              const t = isAnti ? Math.abs(r + c - (n - 1)) / (n - 1) : Math.abs(r - c) / (n - 1);
+              return rev ? 1 - t : t;
+            },
+            desc: isAnti ? "沿反对角线镜像递变" : "沿主对角线镜像递变"
+          };
+        }
+        // 兜底：环向角度场
         const phaseDeg = randRange(0, 360);
         return {
           fn: (r, c, n) => {
@@ -771,107 +880,113 @@
         };
       }
 
-      // 根据当前阶段程序化构建本关规则与动态暗示
+      // 35 条规律按解锁顺序排列。单通道与双通道规格统一用 fields 描述空间场，
+      // channels 为该规格的可用通道；六条 tpl-* 沿用双场配置，序表第 30 到 35 条
+      const RULE_SPECS = [
+        { key: "row", fields: ["row"], channels: ["L", "C", "H"] },
+        { key: "col", fields: ["col"], channels: ["L", "C", "H"] },
+        { key: "diagMain", fields: ["diagMain"], channels: ["L", "C", "H"] },
+        { key: "diagAnti", fields: ["diagAnti"], channels: ["L", "C", "H"] },
+        { key: "radialCenter", fields: ["radialCenter"], channels: ["L", "C", "H"] },
+        { key: "symAxis", fields: ["symAxis"], channels: ["L", "C", "H"] },
+        { key: "radialCorner", fields: ["radialCorner"], channels: ["L", "C", "H"] },
+        { key: "waveLinear", fields: ["waveLinear"], channels: ["L", "C", "H"] },
+        { key: "rowCol-HL", fields: ["row", "col"], channels: ["H", "L"] },
+        { key: "checker", fields: ["checker"], channels: ["L", "H"] },
+        { key: "rowCol-LH", fields: ["row", "col"], channels: ["L", "H"] },
+        { key: "stripeH", fields: ["stripeH"], channels: ["L", "H"] },
+        { key: "diagPair-HL", fields: ["diagMain", "diagAnti"], channels: ["H", "L"] },
+        { key: "stripeV", fields: ["stripeV"], channels: ["L", "H"] },
+        { key: "rowCol-LC", fields: ["row", "col"], channels: ["L", "C"] },
+        { key: "stripeDiag", fields: ["stripeDiag"], channels: ["L", "H"] },
+        { key: "diagPair-LH", fields: ["diagMain", "diagAnti"], channels: ["L", "H"] },
+        { key: "stripeAntiDiag", fields: ["stripeAntiDiag"], channels: ["L", "H"] },
+        { key: "block2", fields: ["block2"], channels: ["L", "H"] },
+        { key: "rowCol-HC", fields: ["row", "col"], channels: ["H", "C"] },
+        { key: "xorQuad", fields: ["xorQuad"], channels: ["L", "H"], minN: 4 },
+        { key: "diagPair-LC", fields: ["diagMain", "diagAnti"], channels: ["L", "C"] },
+        { key: "fan4", fields: ["fan4"], channels: ["L", "H"] },
+        { key: "ringCheb", fields: ["ringCheb"], channels: ["L", "H"] },
+        { key: "diagPair-HC", fields: ["diagMain", "diagAnti"], channels: ["H", "C"] },
+        { key: "ringManh", fields: ["ringManh"], channels: ["L", "H"] },
+        { key: "waveRadial", fields: ["waveRadial"], channels: ["L", "C", "H"] },
+        { key: "angle", fields: ["angle"], channels: ["H"] },
+        { key: "mirrorDiag", fields: ["mirrorDiag"], channels: ["L", "C", "H"] },
+        { key: "tpl-radial-linear", tplIndex: 0, channels: ["H", "L"] },
+        { key: "tpl-wave-linear", tplIndex: 1, channels: ["L", "H"] },
+        { key: "tpl-sym-diag", tplIndex: 2, channels: ["C", "H"] },
+        { key: "tpl-angle-radial", tplIndex: 3, channels: ["H", "L"] },
+        { key: "tpl-corner-diag", tplIndex: 4, channels: ["L", "H"] },
+        { key: "tpl-angle-wave", tplIndex: 5, channels: ["H", "L"] }
+      ];
+
+      const UNLOCK_ORDER = RULE_SPECS.map((spec) => spec.key);
+
+      // 六套双场配置，tplIndex 与此表对应
+      const TPL_FACTORIES = [
+        () => ({ f1: createField("radialCenter"), f2: createField(pick(["row", "col"])), ch1: "H", ch2: "L" }),
+        () => ({ f1: createField("waveLinear"), f2: createField(pick(["row", "col"])), ch1: "L", ch2: "H" }),
+        () => ({ f1: createField("symAxis"), f2: createField(pick(["diagMain", "diagAnti"])), ch1: "C", ch2: "H" }),
+        () => ({ f1: createField("angle"), f2: createField("radialCenter"), ch1: "H", ch2: "L" }),
+        () => ({ f1: createField("radialCorner"), f2: createField(pick(["diagMain", "diagAnti"])), ch1: "L", ch2: "H" }),
+        () => ({ f1: createField("angle"), f2: createField("waveLinear"), ch1: "H", ch2: "L" })
+      ];
+
+      // 从已解锁前缀中等概率抽一条规格，再在「规格允许通道 ∩ 本关允许通道」内等概率抽通道。
+      // 双通道规格与 tpl 规格的通道对写死，跳过通道抽取
       function buildProceduralRule(level) {
-        const stage = getStage(level);
-
-        if (stage === 1) {
-          // 阶段一（1-4）：单通道线性渐变（沿行或沿列改变明度或色相）
-          const field = createField(pick(["row", "col"]));
-          const ch = pick(["L", "H"]);
-          return {
-            channels: [ch],
-            hint: `${field.desc}，呈${CH_DESC[ch]}`,
-            evalTile: (r, c, n, p) => {
-              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
-              applyChannel(base, ch, field.fn(r, c, n), p);
-              return base;
-            }
-          };
+        const n = getGridSize(level);
+        const allowed = getAllowedChannels(level);
+        const candidates = [];
+        for (const spec of RULE_SPECS.slice(0, getUnlockedCount(level))) {
+          if (spec.minN !== undefined && n < spec.minN) continue;
+          const usable = spec.channels.filter((ch) => allowed.includes(ch));
+          if (usable.length === 0) continue;
+          candidates.push({ spec, usable });
         }
+        const { spec, usable } = pick(candidates);
 
-        if (stage === 2) {
-          // 阶段二（5-8）：单通道线性与对角线渐变（覆盖明度、色度、色相）
-          const field = createField(pick(["row", "col", "diagMain", "diagAnti"]));
-          const ch = pick(["L", "C", "H"]);
+        if (spec.tplIndex !== undefined) {
+          const tpl = TPL_FACTORIES[spec.tplIndex]();
           return {
-            channels: [ch],
-            hint: `${field.desc}，呈${CH_DESC[ch]}`,
-            evalTile: (r, c, n, p) => {
-              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
-              applyChannel(base, ch, field.fn(r, c, n), p);
-              return base;
-            }
-          };
-        }
-
-        if (stage === 3) {
-          // 阶段三（9-12）：单通道径向渐变（中心/边角）与轴对称
-          const field = createField(pick(["radialCenter", "radialCorner", "symAxis"]));
-          const ch = pick(["L", "C", "H"]);
-          return {
-            channels: [ch],
-            hint: `${field.desc}，呈${CH_DESC[ch]}`,
-            evalTile: (r, c, n, p) => {
-              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
-              applyChannel(base, ch, field.fn(r, c, n), p);
-              return base;
-            }
-          };
-        }
-
-        if (stage === 4) {
-          // 阶段四（13-16）：单通道周期波纹与奇偶交错
-          const fType = pick(["waveLinear", "waveLinear", "checker"]);
-          const field = createField(fType);
-          const ch = fType === "checker" ? pick(["L", "H"]) : pick(["L", "H", "C"]);
-          return {
-            channels: [ch],
-            hint: `${field.desc}，呈${CH_DESC[ch]}`,
-            evalTile: (r, c, n, p) => {
-              const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
-              applyChannel(base, ch, field.fn(r, c, n), p);
-              return base;
-            }
-          };
-        }
-
-        if (stage === 5) {
-          // 阶段五（17-22）：双通道正交组合
-          const pairMode = pick(["rowCol", "diagPair"]);
-          const f1 = createField(pairMode === "rowCol" ? "row" : "diagMain");
-          const f2 = createField(pairMode === "rowCol" ? "col" : "diagAnti");
-          const chPairs = [["H", "L"], ["L", "H"], ["L", "C"], ["H", "C"]];
-          const [ch1, ch2] = pick(chPairs);
-          return {
-            channels: [ch1, ch2],
-            hint: `${f1.desc}${CH_DESC[ch1]}，同时${f2.desc}${CH_DESC[ch2]}`,
-            evalTile: (r, c, n, p) => {
+            key: spec.key,
+            channels: [tpl.ch1, tpl.ch2],
+            hint: `${tpl.f1.desc}${CH_DESC[tpl.ch1]}，同时${tpl.f2.desc}${CH_DESC[tpl.ch2]}`,
+            evalTile: (r, c, size, p) => {
               const base = { L: p.baseL, C: p.highC, H: p.baseH };
-              applyChannel(base, ch1, f1.fn(r, c, n), p);
-              applyChannel(base, ch2, f2.fn(r, c, n), p);
+              applyChannel(base, tpl.ch1, tpl.f1.fn(r, c, size), p);
+              applyChannel(base, tpl.ch2, tpl.f2.fn(r, c, size), p);
               return base;
             }
           };
         }
 
-        // 阶段六（23 关及无限后续）：空间变换叠加双通道
-        const complexTemplates = [
-          () => ({ f1: createField("radialCenter"), f2: createField(pick(["row", "col"])), ch1: "H", ch2: "L" }),
-          () => ({ f1: createField("waveLinear"), f2: createField(pick(["row", "col"])), ch1: "L", ch2: "H" }),
-          () => ({ f1: createField("symAxis"), f2: createField(pick(["diagMain", "diagAnti"])), ch1: "C", ch2: "H" }),
-          () => ({ f1: createField("angle"), f2: createField("radialCenter"), ch1: "H", ch2: "L" }),
-          () => ({ f1: createField("radialCorner"), f2: createField(pick(["diagMain", "diagAnti"])), ch1: "L", ch2: "H" }),
-          () => ({ f1: createField("angle"), f2: createField("waveLinear"), ch1: "H", ch2: "L" })
-        ];
-        const tpl = pick(complexTemplates)();
+        const fields = spec.fields.map((type) => createField(type));
+
+        if (fields.length === 2) {
+          const [ch1, ch2] = spec.channels;
+          return {
+            key: spec.key,
+            channels: [ch1, ch2],
+            hint: `${fields[0].desc}${CH_DESC[ch1]}，同时${fields[1].desc}${CH_DESC[ch2]}`,
+            evalTile: (r, c, size, p) => {
+              const base = { L: p.baseL, C: p.highC, H: p.baseH };
+              applyChannel(base, ch1, fields[0].fn(r, c, size), p);
+              applyChannel(base, ch2, fields[1].fn(r, c, size), p);
+              return base;
+            }
+          };
+        }
+
+        const field = fields[0];
+        const ch = pick(usable);
         return {
-          channels: [tpl.ch1, tpl.ch2],
-          hint: `${tpl.f1.desc}${CH_DESC[tpl.ch1]}，同时${tpl.f2.desc}${CH_DESC[tpl.ch2]}`,
-          evalTile: (r, c, n, p) => {
-            const base = { L: p.baseL, C: p.highC, H: p.baseH };
-            applyChannel(base, tpl.ch1, tpl.f1.fn(r, c, n), p);
-            applyChannel(base, tpl.ch2, tpl.f2.fn(r, c, n), p);
+          key: spec.key,
+          channels: [ch],
+          hint: `${field.desc}，呈${CH_DESC[ch]}`,
+          evalTile: (r, c, size, p) => {
+            const base = { L: p.baseL, C: ch === "H" ? p.highC : p.baseC, H: p.baseH };
+            applyChannel(base, ch, field.fn(r, c, size), p);
             return base;
           }
         };
@@ -985,7 +1100,7 @@
           if (!neighborOk) continue;
 
           tiles[ar][ac] = anom;
-          return { n, tiles, anomaly: { r: ar, c: ac }, hint: spec.hint };
+          return { n, tiles, anomaly: { r: ar, c: ac }, hint: spec.hint, key: spec.key };
         }
 
         // 确定性安全兜底（保障永不死循环）
